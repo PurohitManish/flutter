@@ -24,6 +24,7 @@ const String _possibleStyleSuffixesOption = 'style-suffixes';
 const String _classNameOption = 'class-name';
 const String _enforceSafetyChecks = 'enforce-safety-checks';
 const String _dryRunOption = 'dry-run';
+const String _androidDrawablesOption = 'android-drawables';
 
 const String _defaultIconsPath = 'packages/flutter/lib/src/material/icons.dart';
 const String _defaultNewCodepointsPath = 'codepoints';
@@ -131,6 +132,8 @@ const Set<String> _iconsMirroredWhenRTL = <String>{
   'help',
   'help_outline',
   'input',
+  'keyboard_arrow_left',
+  'keyboard_arrow_right',
   'keyboard_backspace',
   'keyboard_tab',
   'label',
@@ -214,6 +217,11 @@ void main(List<String> args) {
     exit(1);
   }
   final String iconsTemplateContents = iconsTemplateFile.readAsStringSync();
+  final String? androidDrawablesPath = argResults[_androidDrawablesOption] as String?;
+
+  final Map<String, bool> androidMirroring = androidDrawablesPath == null
+      ? const <String, bool>{}
+      : readAndroidMirroring(Directory(androidDrawablesPath));
 
   stderr.writeln(
     "Generating icons ${argResults[_dryRunOption] as bool ? '' : 'to ${iconsFile.path}'}",
@@ -224,6 +232,7 @@ void main(List<String> args) {
     argResults[_fontFamilyOption] as String,
     argResults[_classNameOption] as String,
     argResults[_enforceSafetyChecks] as bool,
+    androidMirroring,
   );
 
   if (argResults[_dryRunOption] as bool) {
@@ -285,6 +294,10 @@ ArgResults _handleArguments(List<String> args) {
       defaultsTo: true,
       help: 'Whether to exit if safety checks fail (e.g. codepoints are missing or unstable',
     )
+    ..addOption(
+      _androidDrawablesOption,
+      help: 'Location of the Android vector drawable XML directory',
+    )
     ..addFlag(_dryRunOption);
   argParser.addFlag(
     'help',
@@ -318,21 +331,53 @@ Map<String, String> stringToTokenPairMap(String codepointData) {
   return pairs;
 }
 
+@visibleForTesting
+Map<String, bool> readAndroidMirroring(Directory directory) {
+  if (!directory.existsSync()) {
+    throw ArgumentError('Android drawable directory not found: ${directory.path}');
+  }
+
+  final result = <String, bool>{};
+  final autoMirrored = RegExp(r'''android:autoMirrored\s*=\s*["']true["']''');
+
+  for (final FileSystemEntity entity in directory.listSync()) {
+    if (entity is! File || !entity.path.endsWith('.xml')) {
+      continue;
+    }
+
+    final String iconName = path.basenameWithoutExtension(entity.path);
+    final String contents = entity.readAsStringSync();
+
+    result[iconName] = autoMirrored.hasMatch(contents);
+  }
+
+  if (result.isEmpty) {
+    throw FormatException('No drawable XML files found in ${directory.path}');
+  }
+
+  return result;
+}
+
 String _regenerateIconsFile(
   String templateFileContents,
   Map<String, String> tokenPairMap,
   String fontFamily,
   String className,
   bool enforceSafetyChecks,
+  Map<String, bool> androidMirroring,
 ) {
   final List<Icon> newIcons = tokenPairMap.entries
       .map(
-        (MapEntry<String, String> entry) =>
-            Icon(entry, fontFamily: fontFamily, className: className),
+        (MapEntry<String, String> entry) => Icon(
+          entry,
+          fontFamily: fontFamily,
+          className: className,
+          androidMirroring: androidMirroring,
+        ),
       )
       .toList();
-  newIcons.sort((Icon a, Icon b) => a._compareTo(b));
 
+  newIcons.sort((Icon a, Icon b) => a._compareTo(b));
   final buf = StringBuffer();
   var generating = false;
 
@@ -490,6 +535,8 @@ class Icon {
     this.fontFamily = _defaultFontFamily,
     this.possibleStyleSuffixes = _defaultPossibleStyleSuffixes,
     this.className = _defaultClassName,
+
+    this.androidMirroring = const <String, bool>{},
   }) {
     id = tokenPair.key;
     hexCodepoint = tokenPair.value;
@@ -535,6 +582,7 @@ class Icon {
   List<String>
   possibleStyleSuffixes; // A list of possible suffixes e.g. _outlined, _monoline_filled.
   String className; // The containing class.
+  final Map<String, bool> androidMirroring;
 
   String get name => shortId.replaceAll('_', ' ').trim();
 
@@ -545,13 +593,15 @@ class Icon {
       '<i class="material-icons$dartdocHtmlSuffix md-36">$shortId</i> &#x2014; $dartdocFamily icon named "$name"$style';
 
   String get usage => 'Icon($className.$flutterId),';
-
   bool get isMirroredInRTL {
+    final bool? androidValue = androidMirroring[shortId];
+    if (androidValue != null) {
+      return androidValue;
+    }
+
     // Remove common suffixes (e.g. "_new" or "_alt") from the shortId.
     final String normalizedShortId = shortId.replaceAll(RegExp(r'_(new|alt|off|on)$'), '');
-    return _iconsMirroredWhenRTL.any(
-      (String shortIdMirroredWhenRTL) => normalizedShortId == shortIdMirroredWhenRTL,
-    );
+    return _iconsMirroredWhenRTL.contains(normalizedShortId);
   }
 
   String get declaration =>

@@ -2,6 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+import 'dart:io';
+
 import 'package:test/test.dart';
 
 import '../update_icons.dart';
@@ -67,5 +69,51 @@ void main() {
     expect(Icon(const MapEntry<String, String>('arrow', '')).isMirroredInRTL, false);
     // Exact match
     expect(Icon(const MapEntry<String, String>('prompt_suggestion', '')).isMirroredInRTL, true);
+  });
+  test('Android mirroring metadata enables RTL mirroring', () {
+    final icon = Icon(
+      const MapEntry<String, String>('accessible_rounded', 'e000'),
+      androidMirroring: const <String, bool>{'accessible': true},
+    );
+
+    expect(icon.isMirroredInRTL, isTrue);
+  });
+
+  test('Android mirroring metadata overrides legacy mirroring', () {
+    final icon = Icon(
+      const MapEntry<String, String>('arrow_back_ios_new', 'e000'),
+      androidMirroring: const <String, bool>{'arrow_back_ios_new': false},
+    );
+
+    expect(icon.isMirroredInRTL, isFalse);
+  });
+
+  test('Missing Android metadata preserves legacy mirroring', () {
+    final icon = Icon(
+      const MapEntry<String, String>('prompt_suggestion', 'e000'),
+      androidMirroring: const <String, bool>{'accessible': true},
+    );
+
+    expect(icon.isMirroredInRTL, isTrue);
+  });
+
+  test('Reads Android drawable mirroring metadata', () {
+    final Directory directory = Directory.systemTemp.createTempSync('icon_mirroring_test');
+
+    addTearDown(() => directory.deleteSync(recursive: true));
+
+    File('${directory.path}/keyboard_arrow_left.xml')
+        .writeAsStringSync('<vector android:autoMirrored="true" />');
+
+    File('${directory.path}/access_time.xml')
+        .writeAsStringSync('<vector android:autoMirrored="false" />');
+
+    File('${directory.path}/home.xml').writeAsStringSync('<vector />');
+
+    expect(readAndroidMirroring(directory), <String, bool>{
+      'keyboard_arrow_left': true,
+      'access_time': false,
+      'home': false,
+    });
   });
 }
