@@ -131,6 +131,8 @@ const Set<String> _iconsMirroredWhenRTL = <String>{
   'help',
   'help_outline',
   'input',
+  'keyboard_arrow_left',
+  'keyboard_arrow_right',
   'keyboard_backspace',
   'keyboard_tab',
   'label',

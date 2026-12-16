@@ -67,5 +67,15 @@ void main() {
     expect(Icon(const MapEntry<String, String>('arrow', '')).isMirroredInRTL, false);
     // Exact match
     expect(Icon(const MapEntry<String, String>('prompt_suggestion', '')).isMirroredInRTL, true);
+    for (final String suffix in <String>['', '_outlined', '_rounded', '_sharp']) {
+      expect(
+        Icon(MapEntry<String, String>('keyboard_arrow_left$suffix', '')).isMirroredInRTL,
+        isTrue,
+      );
+      expect(
+        Icon(MapEntry<String, String>('keyboard_arrow_right$suffix', '')).isMirroredInRTL,
+        isTrue,
+      );
+    }
   });
 }
